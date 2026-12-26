@@ -14,7 +14,8 @@ Petit bac à plusieurs : une lettre, 5 thèmes, chacun écrit sur son téléphon
 - Une réponse valide vaut 500 points, plus jusqu'à 500 selon la rapidité. L'heure retenue est celle de la dernière modification du mot.
 - **Doublon** : si deux joueurs ont la même réponse, elle vaut 0 pour tous. Accents, majuscules, articles et pluriels ne comptent pas.
 - **Mauvaise lettre** : 0, vérifié automatiquement. L'article peut être ignoré (Le Havre va pour L ou H), et pour une personne on accepte le prénom ou le nom.
-- **Validité** : après la manche, on passe les thèmes un par un. Une réponse est refusée si plus de la moitié des autres joueurs sont contre. « Introuvable ? » signale un mot absent de Wikipédia et du Wiktionnaire : c'est un indice, pas un refus.
+- **Validité** : après la manche, on passe les thèmes un par un. Une réponse est refusée si plus de la moitié des autres joueurs sont contre. Le nombre de refus qu'il faut est affiché à l'écran (1 à deux joueurs, 2 à trois ou quatre, 3 à cinq ou six).
+- **Avis du jeu** : « Mot reconnu » (bonne lettre, pas de doublon, trouvé sur Wikipédia ou le Wiktionnaire), « Mot inconnu » (trouvé nulle part) ou « À vous de juger » (thème trop libre, ou pas de réseau). Le jeu ne sait pas si le mot colle au thème : cet avis ne donne ni ne retire de points.
 
 - **Rien à dire ?** On laisse vide. Un thème où personne n'a répondu est sauté à la vérification.
 

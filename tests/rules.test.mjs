@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { score, ranking, same, goodLetter, verdicts, refused, pickThemes, pickLetter, ALPHABET } from '../js/rules.js';
+import { score, ranking, same, goodLetter, verdicts, refused, needed, pickThemes, pickLetter, ALPHABET } from '../js/rules.js';
 import { found } from '../js/lookup.js';
 import { THEMES, PEOPLE } from '../js/themes.js';
 import { shuffle } from '../js/common.js';
@@ -27,6 +27,7 @@ test('verdicts : un doublon invalide tout le monde', () => {
 });
 test('refus à la majorité des autres', () => {
   assert.ok(refused(1, 1)); assert.ok(!refused(1, 2)); assert.ok(refused(2, 2)); assert.ok(refused(2, 3)); assert.ok(!refused(2, 4)); assert.ok(!refused(0, 0));
+  for (let o = 1; o < 16; o++) { assert.ok(refused(needed(o), o)); assert.ok(!refused(needed(o) - 1, o)); }
 });
 test('thèmes', () => {
   assert.equal(new Set(THEMES).size, THEMES.length); assert.ok(THEMES.every((t) => t.length <= 30));

@@ -38,6 +38,8 @@ export function verdicts(words, letter, person) {
 }
 // Refusée si plus de la moitié des autres joueurs sont contre. L'auteur ne compte pas.
 export const refused = (against, others) => others > 0 && against > others / 2;
+// Nombre de refus qu'il faut pour faire sauter une réponse
+export const needed = (others) => Math.floor(others / 2) + 1;
 
 export function pickThemes(all, count, avoid, shuffle) {
   const old = new Set(avoid), l = shuffle(all);

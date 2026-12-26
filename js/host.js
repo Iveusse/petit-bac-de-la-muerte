@@ -2,8 +2,8 @@ import { qrSvg } from './invite.js';
 import { THEMES, PEOPLE, FREE } from './themes.js';
 import { unknown } from './lookup.js';
 import { openRoom } from './net.js';
-import { score, ranking, same, verdicts, refused, pickThemes, pickLetter, MAX_PLAYERS, MAX_LEN, NB } from './rules.js';
-import { esc, pts, COLORS, STATUS, store, shuffle, creature, skull, stayAwake, spin, plural, flipTheme, themeLabel } from './common.js';
+import { score, ranking, same, verdicts, refused, needed, pickThemes, pickLetter, MAX_PLAYERS, MAX_LEN, NB } from './rules.js';
+import { esc, pts, COLORS, STATUS, HINT, store, shuffle, creature, skull, stayAwake, spin, plural, flipTheme, themeLabel } from './common.js';
 import { sfx, unlock, setSound } from './sound.js';
 
 const SAVE = 'pb-game', SPIN_MS = 4500, CHECK_MS = 30000, QUICK_MS = 7000, REVEAL_MS = 40000, GRACE_MS = 1500, ALIVE_MS = 13000;
@@ -18,7 +18,7 @@ export function startHost(root, resume, table = null) {
   app = root; local = table; unlock(); stayAwake();
   if (!local) document.body.className = 'host';
   const old = resume && savedGame();
-  G = old || { code: String(Math.floor(1000 + Math.random() * 9000)), phase: 'lobby', rounds: 5, secs: 60, players: {}, order: 0, n: -1, k: 0, next: [], themes: [], used: [], sheets: {}, votes: {}, grid: {}, unk: [], ready: {} };
+  G = old || { code: String(Math.floor(1000 + Math.random() * 9000)), phase: 'lobby', rounds: 5, secs: 60, players: {}, order: 0, n: -1, k: 0, next: [], themes: [], used: [], sheets: {}, votes: {}, grid: {}, unk: [], known: [], ready: {} };
   if (!old) mix();
   G.mode = local ? 'table' : 'tv'; G.owner = local ? local.id : null;
   if (old && TIMED.includes(G.phase)) G.startedAt = Date.now();
@@ -104,7 +104,7 @@ function next() {
   G.n++; G.paused = false; G.themes = G.next;
   store.set('pb-seen', [...seen(), ...G.themes].slice(-Math.floor(THEMES.length * 0.8)));
   G.letter = pickLetter(G.used, shuffle); G.used.push(G.letter);
-  G.sheets = {}; G.votes = {}; G.grid = {}; G.unk = []; G.ready = {};
+  G.sheets = {}; G.votes = {}; G.grid = {}; G.unk = []; G.known = []; G.ready = {};
   G.phase = 'ready'; G.nextAt = Date.now() + SPIN_MS; sfx.question(); commit();
 }
 function begin(phase) { G.phase = phase; G.votes = {}; G.startedAt = Date.now(); allIn = 0; lastSecond = -1; commit(); }
@@ -123,7 +123,7 @@ async function hints(n) {
   const words = [];
   for (const a of Object.values(G.grid)) a.forEach((c, i) => { if (c.st === 'ok' && !FREE.test(G.themes[i]) && c.w.split(' ').length < 5) words.push(c.w); });
   if (!words.length) return;
-  try { const u = await unknown(words); if (G.n === n) { G.unk = u; draw(); soon(); } } catch {}
+  try { const u = await unknown(words); if (G.n === n) { G.unk = u; G.known = words.filter((w) => !u.includes(w)); draw(); soon(); } } catch {}
 }
 function nextTheme() {
   do G.k++; while (G.k < NB && Object.values(G.grid).every((a) => a[G.k].st === 'empty'));
@@ -132,6 +132,7 @@ function nextTheme() {
   G.len = Object.keys(G.grid).length > 1 && Object.values(G.grid).some((a) => a[G.k].st === 'ok') ? CHECK_MS : QUICK_MS;
   begin('check');
 }
+const hint = (w) => (FREE.test(G.themes[G.k]) ? 'free' : G.known?.includes(w) ? 'yes' : G.unk.includes(w) ? 'no' : 'free');
 const against = (id) => Object.entries(G.votes).filter(([v, x]) => v !== id && x.no.includes(id)).length;
 const others = (id) => new Set([...alive().map((p) => p.id), ...Object.keys(G.votes)].filter((v) => v !== id)).size;
 function closeTheme() {
@@ -201,7 +202,7 @@ function push() {
     mode: G.mode, phase: G.phase, n: G.n, k: G.k, rounds: G.rounds, secs: G.secs, paused: !!G.paused, chef: c ? c.id : null, len: dur(), wait: REVEAL_MS,
     next: editable() ? G.next : [], themes: G.n >= 0 ? G.themes : [], letter: G.n >= 0 && G.phase !== 'ready' ? G.letter : null,
     left: timed ? Math.max(0, dur() - (Date.now() - G.startedAt)) : show && !G.paused ? Math.max(0, G.nextAt - Date.now()) : 0,
-    rows: G.phase === 'check' ? rows().map(({ p, c: x }) => ({ id: p.id, w: x.w, st: x.st, u: x.st === 'ok' && G.unk.includes(x.w), no: against(p.id) })) : null,
+    rows: G.phase === 'check' ? rows().map(({ p, c: x }) => ({ id: p.id, w: x.w, st: x.st, u: x.st === 'ok' ? hint(x.w) : '', no: against(p.id), need: needed(others(p.id)) })) : null,
     grid: show ? Object.fromEntries(Object.entries(G.grid).map(([id, a]) => [id, a.map(cell)])) : null,
     aw: G.phase === 'podium' ? awards() : [],
     players: ranking(list()).map((p) => ({ id: p.id, name: p.name, seed: p.seed, color: p.color, score: p.score, gain: p.gain, rank: p.rank, done: timed && acted(p), r: show && !!G.ready[p.id], rev: (G.phase === 'write' ? G.sheets : G.votes)[p.id]?.rev || 0 })),
@@ -260,8 +261,8 @@ const views = {
   check() {
     const r = rows();
     return `<header><span class="cy">Vérification, thème ${G.k + 1} sur ${NB}</span>${round()}</header>${timer()}<h1 class="ckh"><b>${G.letter}</b><span>${esc(G.themes[G.k])}</span></h1>
-      <div class="ck ${r.length > 5 ? 'two' : ''} ${r.length > 10 ? 'many' : ''}">${r.map(({ p, c }) => { const no = against(p.id), out = c.st === 'ok' && refused(no, others(p.id)); return `<div class="${c.st === 'ok' && !no && G.unk.includes(c.w) ? 'unk ' : ''}s-${out ? 'no' : c.st}">${creature(p.seed, p.color)}<p><small>${esc(p.name)}</small><b>${esc(c.w) || '...'}</b></p><span>${c.st !== 'ok' ? STATUS[c.st] : no ? `${no} contre` : G.unk.includes(c.w) ? 'Introuvable ?' : ''}</span></div>`; }).join('')}</div>
-      <p class="cen">${G.len === QUICK_MS ? 'Rien à voter ici' : `Pas valable ? Refusez-la sur votre téléphone. <span class="cy nw">${alive().filter(acted).length} sur ${alive().length} ont validé</span>`}</p>`;
+      <div class="ck ${r.length > 5 ? 'two' : ''} ${r.length > 10 ? 'many' : ''}">${r.map(({ p, c }) => { const no = against(p.id), out = c.st === 'ok' && refused(no, others(p.id)); return `<div class="${c.st === 'ok' && !no ? 'h-' + hint(c.w) + ' ' : ''}s-${out ? 'no' : c.st}">${creature(p.seed, p.color)}<p><small>${esc(p.name)}</small><b>${esc(c.w) || '...'}</b></p><span>${c.st !== 'ok' ? STATUS[c.st] : out ? 'Refusée' : no ? `${no} refus sur ${needed(others(p.id))}` : HINT[hint(c.w)]}</span></div>`; }).join('')}</div>
+      <p class="cen">${G.len === QUICK_MS ? 'Rien à voter ici' : `Pas valable ? Refusez-la sur le téléphone, ${plural(needed(alive().length - 1), 'refus', 'refus')} pour l'annuler. <span class="cy nw">${alive().filter(acted).length} sur ${alive().length} ont validé</span>`}</p>`;
   },
   reveal() {
     const ps = ranking(list());
