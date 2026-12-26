@@ -37,9 +37,9 @@ export function verdicts(words, letter, person) {
   return out;
 }
 // Refusée si plus de la moitié des autres joueurs sont contre. L'auteur ne compte pas.
-export const refused = (against, others) => others > 0 && against > others / 2;
-// Nombre de refus qu'il faut pour faire sauter une réponse
-export const needed = (others) => Math.floor(others / 2) + 1;
+// Un mot reconnu demande un refus de plus, sans dépasser l'unanimité des autres.
+export const needed = (others, known = false) => Math.min(Math.max(1, others), Math.floor(others / 2) + 1 + (known ? 1 : 0));
+export const refused = (against, others, known = false) => others > 0 && against >= needed(others, known);
 
 export function pickThemes(all, count, avoid, shuffle) {
   const old = new Set(avoid), l = shuffle(all);
@@ -49,3 +49,5 @@ export function pickLetter(used, shuffle) {
   const free = ALPHABET.filter((l) => !used.includes(l));
   return shuffle(free.length ? free : ALPHABET)[0];
 }
+// « 2 refus, 3 si le mot est reconnu »
+export const needRule = (others) => { const a = needed(others), b = needed(others, true); return `${a} refus${b > a ? `, ${b} si le mot est reconnu` : ''}`; };

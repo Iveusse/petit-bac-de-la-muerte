@@ -2,7 +2,7 @@ import { qrSvg } from './invite.js';
 import { THEMES, PEOPLE, FREE } from './themes.js';
 import { unknown } from './lookup.js';
 import { openRoom } from './net.js';
-import { score, ranking, same, verdicts, refused, needed, pickThemes, pickLetter, MAX_PLAYERS, MAX_LEN, NB } from './rules.js';
+import { score, ranking, same, verdicts, refused, needed, needRule, pickThemes, pickLetter, MAX_PLAYERS, MAX_LEN, NB } from './rules.js';
 import { esc, pts, COLORS, STATUS, HINT, store, shuffle, creature, skull, stayAwake, spin, plural, flipTheme, themeLabel } from './common.js';
 import { sfx, unlock, setSound } from './sound.js';
 
@@ -133,10 +133,11 @@ function nextTheme() {
   begin('check');
 }
 const hint = (w) => (FREE.test(G.themes[G.k]) ? 'free' : G.known?.includes(w) ? 'yes' : G.unk.includes(w) ? 'no' : 'free');
+const sure = (w) => hint(w) === 'yes';
 const against = (id) => Object.entries(G.votes).filter(([v, x]) => v !== id && x.no.includes(id)).length;
 const others = (id) => new Set([...alive().map((p) => p.id), ...Object.keys(G.votes)].filter((v) => v !== id)).size;
 function closeTheme() {
-  const out = Object.keys(G.grid).filter((id) => G.grid[id][G.k].st === 'ok' && refused(against(id), others(id)));
+  const out = Object.keys(G.grid).filter((id) => G.grid[id][G.k].st === 'ok' && refused(against(id), others(id), sure(G.grid[id][G.k].w)));
   for (const id of out) G.grid[id][G.k].st = 'no';
   nextTheme();
 }
@@ -202,7 +203,8 @@ function push() {
     mode: G.mode, phase: G.phase, n: G.n, k: G.k, rounds: G.rounds, secs: G.secs, paused: !!G.paused, chef: c ? c.id : null, len: dur(), wait: REVEAL_MS,
     next: editable() ? G.next : [], themes: G.n >= 0 ? G.themes : [], letter: G.n >= 0 && G.phase !== 'ready' ? G.letter : null,
     left: timed ? Math.max(0, dur() - (Date.now() - G.startedAt)) : show && !G.paused ? Math.max(0, G.nextAt - Date.now()) : 0,
-    rows: G.phase === 'check' ? rows().map(({ p, c: x }) => ({ id: p.id, w: x.w, st: x.st, u: x.st === 'ok' ? hint(x.w) : '', no: against(p.id), need: needed(others(p.id)) })) : null,
+    rows: G.phase === 'check' ? rows().map(({ p, c: x }) => ({ id: p.id, w: x.w, st: x.st, u: x.st === 'ok' ? hint(x.w) : '', no: against(p.id), need: needed(others(p.id), sure(x.w)) })) : null,
+    voters: alive().length,
     grid: show ? Object.fromEntries(Object.entries(G.grid).map(([id, a]) => [id, a.map(cell)])) : null,
     aw: G.phase === 'podium' ? awards() : [],
     players: ranking(list()).map((p) => ({ id: p.id, name: p.name, seed: p.seed, color: p.color, score: p.score, gain: p.gain, rank: p.rank, done: timed && acted(p), r: show && !!G.ready[p.id], rev: (G.phase === 'write' ? G.sheets : G.votes)[p.id]?.rev || 0 })),
@@ -261,8 +263,8 @@ const views = {
   check() {
     const r = rows();
     return `<header><span class="cy">Vérification, thème ${G.k + 1} sur ${NB}</span>${round()}</header>${timer()}<h1 class="ckh"><b>${G.letter}</b><span>${esc(G.themes[G.k])}</span></h1>
-      <div class="ck ${r.length > 5 ? 'two' : ''} ${r.length > 10 ? 'many' : ''}">${r.map(({ p, c }) => { const no = against(p.id), out = c.st === 'ok' && refused(no, others(p.id)); return `<div class="${c.st === 'ok' && !no ? 'h-' + hint(c.w) + ' ' : ''}s-${out ? 'no' : c.st}">${creature(p.seed, p.color)}<p><small>${esc(p.name)}</small><b>${esc(c.w) || '...'}</b></p><span>${c.st !== 'ok' ? STATUS[c.st] : out ? 'Refusée' : no ? `${no} refus sur ${needed(others(p.id))}` : HINT[hint(c.w)]}</span></div>`; }).join('')}</div>
-      <p class="cen">${G.len === QUICK_MS ? 'Rien à voter ici' : `Pas valable ? Refusez-la sur le téléphone, ${plural(needed(alive().length - 1), 'refus', 'refus')} pour l'annuler. <span class="cy nw">${alive().filter(acted).length} sur ${alive().length} ont validé</span>`}</p>`;
+      <div class="ck ${r.length > 5 ? 'two' : ''} ${r.length > 10 ? 'many' : ''}">${r.map(({ p, c }) => { const no = against(p.id), out = c.st === 'ok' && refused(no, others(p.id), sure(c.w)); return `<div class="${c.st === 'ok' && !no ? 'h-' + hint(c.w) + ' ' : ''}s-${out ? 'no' : c.st}">${creature(p.seed, p.color)}<p><small>${esc(p.name)}</small><b>${esc(c.w) || '...'}</b></p><span>${c.st !== 'ok' ? STATUS[c.st] : out ? 'Refusée' : no ? `${no} refus sur ${needed(others(p.id), sure(c.w))}` : HINT[hint(c.w)]}</span></div>`; }).join('')}</div>
+      <p class="cen">${G.len === QUICK_MS ? 'Rien à voter ici' : `Pas valable ? Refusez-la. Il faut ${needRule(alive().length - 1)}. <span class="cy nw">${alive().filter(acted).length} sur ${alive().length} ont validé</span>`}</p>`;
   },
   reveal() {
     const ps = ranking(list());

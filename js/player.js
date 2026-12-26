@@ -2,7 +2,7 @@ import { openRoom } from './net.js';
 import { startHost } from './host.js';
 import { qrSvg, share } from './invite.js';
 import { THEMES, PEOPLE } from './themes.js';
-import { goodLetter, MAX_LEN, NB } from './rules.js';
+import { goodLetter, needRule, MAX_LEN, NB } from './rules.js';
 import { esc, pts, STATUS, HINT, store, creature, stayAwake, spin, plural, flipTheme, themeLabel } from './common.js';
 
 let app, room, code, me, S = null, joined = false, last = 0, t0 = 0, key = '', engine = null, sound = true, nextAt = 0;
@@ -179,7 +179,7 @@ const views = {
     : `<div class="hd"><b class="let">${S.letter}</b>${clock()}</div><form class="sh" autocomplete="off">${S.themes.map((t, i) => `<label for="w${i}">${esc(t)}${PEOPLE.has(t) ? ' <small>(prénom ou nom)</small>' : ''}</label><input id="w${i}" maxlength="${MAX_LEN}" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="sentences" enterkeyhint="${i < NB - 1 ? 'next' : 'done'}">`).join('')}<p class="hint">Pas d'idée ? Laisse vide, on zappe le thème.</p><button class="go">Terminé !</button></form>${count()}`,
   check: (p) => {
     const vote = S.rows.some((r) => r.st === 'ok' && r.id !== me.id);
-    return `<div class="hd"><b class="let">${S.letter}</b>${clock()}</div><h1>${esc(S.themes[S.k])}</h1><p>${vote ? `Touche une réponse pour la refuser. Il faut ${S.rows[0].need} refus pour l'annuler.` : 'Rien à voter pour toi ici.'}</p>
+    return `<div class="hd"><b class="let">${S.letter}</b>${clock()}</div><h1>${esc(S.themes[S.k])}</h1><p>${vote ? `Touche une réponse pour la refuser. Il faut ${needRule(S.voters - 1)}.` : 'Rien à voter pour toi ici.'}</p>
     <div class="my">${S.rows.map((r) => { const x = S.players.find((y) => y.id === r.id), own = r.id === me.id, no = chk.no.includes(r.id), can = r.st === 'ok' && !own;
       return `<${can ? `button data-ref="${esc(r.id)}" aria-pressed="${no}"` : 'div'} class="s-${no ? 'no' : r.st}">${creature(x?.seed || 1, x?.color)}<p><small>${own ? 'Toi' : esc(x?.name || '?')}</small><b>${esc(r.w) || '...'}</b></p><span>${no ? 'Tu refuses' : r.st === 'ok' ? `<i data-no="${esc(r.id)}"></i>` : STATUS[r.st]}</span></${can ? 'button' : 'div'}>`; }).join('')}</div>
     <div class="sp"></div><div class="ft">${count()}<button class="${chk.ok ? '' : 'go'}" data-ok>${chk.ok ? 'Validé, on attend les autres' : chk.no.length ? 'Valider mes refus' : vote ? 'Tout est bon' : 'Suivant'}</button></div>`;
