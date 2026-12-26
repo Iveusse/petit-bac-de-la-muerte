@@ -35,9 +35,17 @@ export function creature(seed, color, cls = 'crea') {
   const rnd = (n) => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x % n; };
   for (let k = 0; k < 4; k++) rnd(2);
   const c = /^#[0-9a-f]{6}$/i.test(color) ? color : '#ffffff', a = DECO[rnd(5)], b = DECO[rnd(5)], e = EYES[rnd(4)], f = FRONT[rnd(3)], h = HATS[rnd(5)];
-  return `<svg class="${cls}" aria-hidden="true" viewBox="-2 -8 44 48"><path d="M20 2C9 2 3 9 3 18c0 6 3 9 5 11v5c0 2 1 3.5 3 3.5h18c2 0 3-1.5 3-3.5v-5c2-2 5-5 5-11C37 9 31 2 20 2z" fill="${c}"/>${f(a)}${e(12, c)}${e(28, c)}<path d="M20 23.5l-2.4 4.2h4.8z" fill="${INK}"/><path d="M11 32.5q9 2.6 18 0M14 31v3.6M17 31.6v3.8M20 31.8v3.8M23 31.6v3.8M26 31v3.6" stroke="${INK}" stroke-width="1.3" fill="none" stroke-linecap="round"/><circle cx="7.5" cy="25" r="1.2" fill="${b}"/><circle cx="32.5" cy="25" r="1.2" fill="${b}"/>${h(b, a)}</svg>`;
+  return `<svg class="${cls}" aria-hidden="true" viewBox="-2 -8 44 48"><path d="M20 2C9 2 3 9 3 18c0 6 3 9 5 11v5c0 2 1 3.5 3 3.5h18c2 0 3-1.5 3-3.5v-5c2-2 5-5 5-11C37 9 31 2 20 2z" fill="${c}" stroke="${INK}" stroke-width="1"/>${f(a)}${e(12, c)}${e(28, c)}<path d="M20 23.5l-2.4 4.2h4.8z" fill="${INK}"/><path d="M11 32.5q9 2.6 18 0M14 31v3.6M17 31.6v3.8M20 31.8v3.8M23 31.6v3.8M26 31v3.6" stroke="${INK}" stroke-width="1.3" fill="none" stroke-linecap="round"/><circle cx="7.5" cy="25" r="1.2" fill="${b}"/><circle cx="32.5" cy="25" r="1.2" fill="${b}"/>${h(b, a)}</svg>`;
 }
 export const skull = () => creature(7, '#fff7ea', 'skull');
+// Thème clair ou sombre, réglé sur chaque appareil. Réglage partagé avec Quiz de la muerte (même site).
+export const theme = () => (store.get('qm-theme', 'dark') === 'light' ? 'light' : 'dark');
+export function applyTheme(t = theme()) {
+  document.documentElement.dataset.theme = t;
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', t === 'light' ? '#fff3f9' : '#241038');
+}
+export const flipTheme = () => { store.set('qm-theme', theme() === 'light' ? 'dark' : 'light'); applyTheme(); };
+export const themeLabel = () => (theme() === 'light' ? 'Thème clair' : 'Thème sombre');
 let lock = null;
 export async function stayAwake() {
   const ask = async () => { try { lock = await navigator.wakeLock.request('screen'); } catch {} };

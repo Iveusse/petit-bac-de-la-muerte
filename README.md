@@ -20,9 +20,10 @@ Petit bac à plusieurs : une lettre, 5 thèmes, chacun écrit sur son téléphon
 
 ## Technique
 
+- Thème clair ou sombre au choix sur chaque appareil, réglage partagé avec Quiz de la muerte.
 - Site statique sans étape de build. L'écran de la télé (ou le téléphone de celui qui lance) tient la partie, sauvegardée dans son navigateur.
 - Les échanges passent par Supabase Realtime (messages éphémères, aucune table), réglé dans `js/config.js`.
 - Les réponses à vérifier sont envoyées à Wikipédia et au Wiktionnaire, sans nom de joueur (`js/lookup.js`).
 - Thèmes dans `js/themes.js`, une ligne chacun. Points, lettres et doublons dans `js/rules.js`.
 - `npm test` vérifie les règles.
-- `vendor/` : @supabase/realtime-js (MIT), qrcode-generator (MIT), polices Atkinson Hyperlegible et Ribeye (OFL).
+- `vendor/` : @supabase/realtime-js (MIT), qrcode-generator (MIT), polices Nunito et Ribeye (OFL).

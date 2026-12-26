@@ -3,7 +3,7 @@ import { THEMES, PEOPLE, FREE } from './themes.js';
 import { unknown } from './lookup.js';
 import { openRoom } from './net.js';
 import { score, ranking, same, verdicts, refused, pickThemes, pickLetter, MAX_PLAYERS, MAX_LEN, NB } from './rules.js';
-import { esc, pts, COLORS, STATUS, store, shuffle, creature, skull, stayAwake, spin, plural } from './common.js';
+import { esc, pts, COLORS, STATUS, store, shuffle, creature, skull, stayAwake, spin, plural, flipTheme, themeLabel } from './common.js';
 import { sfx, unlock, setSound } from './sound.js';
 
 const SAVE = 'pb-game', SPIN_MS = 4500, CHECK_MS = 30000, QUICK_MS = 7000, REVEAL_MS = 40000, GRACE_MS = 1500, ALIVE_MS = 13000;
@@ -228,6 +228,7 @@ function ctl(a, i, v) {
     if (v && (!THEMES.includes(v) || G.next.includes(v))) return sound;
     G.next = G.next.map((t, j) => (j === i ? v || pickThemes(THEMES.filter((x) => !G.next.includes(x)), 1, seen(), shuffle)[0] : t));
   }
+  if (a === 'look') flipTheme();
   if (a === 'sound') { sound = !sound; setSound(sound); }
   if (a !== 'next') { draw(); soon(); }
   return sound;
@@ -252,7 +253,7 @@ const views = {
       <p class="cy">${ps.length ? plural(ps.length, 'joueur') + (ps.length > 1 ? ' connectés' : ' connecté') : 'On attend les joueurs...'}</p>
       <div class="pls">${ps.map((p) => chip(p)).join('')}</div></div></div>
       <div><p class="cy lb">Thèmes de la première manche, touche pour en changer</p>${draws()}</div>
-      <footer><button data-do="rounds">${G.rounds} manches</button><button data-do="secs">${G.secs} secondes</button><button data-do="sound">Son ${sound ? 'activé' : 'coupé'}</button><button class="go" data-do="next" ${ps.length ? '' : 'disabled'}>Lancer</button></footer>`;
+      <footer><button data-do="rounds">${G.rounds} manches</button><button data-do="secs">${G.secs} secondes</button><button data-do="sound">Son ${sound ? 'activé' : 'coupé'}</button><button data-do="look">${themeLabel()}</button><button class="go" data-do="next" ${ps.length ? '' : 'disabled'}>Lancer</button></footer>`;
   },
   ready: () => `<header><span class="cy">La lettre arrive...</span>${round()}</header><div class="play"><div class="let" data-spin>?</div><ol>${G.themes.map((t) => `<li>${esc(t)}</li>`).join('')}</ol></div><p class="big cen">Téléphones en main</p>`,
   write: () => `<header><span class="cy">Un mot par thème, qui commence par ${G.letter}</span>${round()}</header>${timer()}<div class="play"><div class="let">${G.letter}</div><ol>${G.themes.map((t) => `<li>${esc(t)}</li>`).join('')}</ol></div>${doers((p) => (acted(p) ? 'Terminé' : `${filled(p)} sur ${NB}`))}`,

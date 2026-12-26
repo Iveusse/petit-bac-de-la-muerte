@@ -3,7 +3,7 @@ import { startHost } from './host.js';
 import { qrSvg, share } from './invite.js';
 import { THEMES, PEOPLE } from './themes.js';
 import { goodLetter, MAX_LEN, NB } from './rules.js';
-import { esc, pts, STATUS, store, creature, stayAwake, spin, plural } from './common.js';
+import { esc, pts, STATUS, store, creature, stayAwake, spin, plural, flipTheme, themeLabel } from './common.js';
 
 let app, room, code, me, S = null, joined = false, last = 0, t0 = 0, key = '', engine = null, sound = true, nextAt = 0;
 let sheet = null, chk = null, picking = 0;
@@ -95,7 +95,7 @@ function tick() {
     if (!S.paused) $('.nb i').style.width = (ms / S.wait) * 100 + '%';
   }
   const an = $('[data-ans]'); if (an) an.textContent = `${S.players.filter((p) => p.done).length} sur ${S.players.length} ${S.phase === 'write' ? 'ont terminé' : 'ont validé'}`;
-  if (S.phase === 'check') $$('[data-no]').forEach((e) => { const r = S.rows.find((x) => x.id === e.dataset.no); e.style.color = r?.u && !r.no ? 'var(--ye)' : r?.no ? 'var(--ko)' : ''; e.textContent = !r ? '' : r.no ? `${r.no} contre` : r.u ? 'Introuvable ?' : ''; });
+  if (S.phase === 'check') $$('[data-no]').forEach((e) => { const r = S.rows.find((x) => x.id === e.dataset.no); e.style.color = r?.u && !r.no ? 'var(--hl)' : r?.no ? 'var(--no)' : ''; e.textContent = !r ? '' : r.no ? `${r.no} contre` : r.u ? 'Introuvable ?' : ''; });
   if (!TIMED.includes(S.phase)) return;
   const s = Math.max(0, Math.ceil(left() / 1000)), n = $('[data-left]');
   if (n && n.textContent !== String(s)) { n.textContent = s; $$('.bar i').forEach((b, i, l) => b.classList.toggle('on', i < Math.ceil(((s * 1000) / S.len) * l.length))); }
@@ -125,6 +125,7 @@ function draw(force) {
     s.onchange = () => { picking = 0; say('ctl', { a: 'theme', i: +s.dataset.th, v: s.value }); s.blur(); draw(true); };
     s.onblur = () => { picking = 0; draw(); };
   });
+  const lk = $('[data-look]'); if (lk) lk.onclick = () => { flipTheme(); lk.textContent = themeLabel(); };
   const sh = $('[data-share]'); if (sh) sh.onclick = async () => { const t = await share(code); if (t) sh.textContent = t; };
   const rd = $('[data-rdy]'); if (rd) rd.onclick = () => { rd.disabled = true; rd.textContent = 'On attend les autres'; say('rdy'); };
   const go = $('[data-go]'); if (go) go.onclick = () => { go.disabled = true; setTimeout(() => { go.disabled = false; }, 1500); say('go', { phase: S.phase }); };
@@ -164,7 +165,7 @@ const lead = (t) => (boss() ? `<button class="go" data-go>${t}</button>` : '');
 const themes = (t) => (!S.next.length ? '' : `<div class="nt"><p class="cy">${t}</p>${boss()
   ? `${S.next.map((x, i) => `<select data-th="${i}" aria-label="Thème ${i + 1}">${[...THEMES].sort((a, b) => a.localeCompare(b, 'fr')).map((y) => `<option ${y === x ? 'selected' : ''} ${y !== x && S.next.includes(y) ? 'disabled' : ''}>${esc(y)}</option>`).join('')}</select>`).join('')}<button data-ctl="mix">Tirer 5 autres thèmes</button>`
   : `<ul>${S.next.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`}</div>`);
-const sets = () => (boss() ? `<div class="set"><button data-ctl="rounds">${S.rounds} manches</button><button data-ctl="secs">${S.secs} s</button>${engine ? `<button data-ctl="sound">Son ${sound ? 'activé' : 'coupé'}</button>` : ''}</div>` : '');
+const sets = () => `<div class="set">${boss() ? `<button data-ctl="rounds">${S.rounds} manches</button><button data-ctl="secs">${S.secs} s</button>${engine ? `<button data-ctl="sound">Son ${sound ? 'activé' : 'coupé'}</button>` : ''}` : ''}<button data-look>${themeLabel()}</button></div>`;
 const foot = (p) => `<div class="ft"><p class="nxl"><span data-next></span><span class="cy" data-rd></span></p><div class="nb"><i></i></div>
   <div class="set">${engine ? `<button data-ctl="pause">${S.paused ? 'Reprendre' : 'Pause'}</button>` : ''}<button class="go" data-rdy ${p.r ? 'disabled' : ''}>${p.r ? 'On attend les autres' : 'Je suis prêt'}</button></div></div>`;
 const mine = (p) => { const g = S.grid[me.id]; return `<div class="tres ${p.gain ? 'good' : 'bad'}"><h1>${p.gain >= 4000 ? 'Carnage !' : p.gain >= 2000 ? 'Bien joué !' : p.gain ? 'Mouais...' : 'La honte !'}</h1><span class="n">${p.gain ? '+' + pts(p.gain) : 0}</span></div>
