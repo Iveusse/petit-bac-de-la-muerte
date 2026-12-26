@@ -2,7 +2,7 @@ import { qrSvg } from './invite.js';
 import { THEMES, PEOPLE, FREE } from './themes.js';
 import { unknown } from './lookup.js';
 import { openRoom } from './net.js';
-import { score, ranking, same, verdicts, refused, needed, needRule, pickThemes, pickLetter, MAX_PLAYERS, MAX_LEN, NB } from './rules.js';
+import { score, ranking, same, verdicts, settleSteals, refused, needed, needRule, pickThemes, pickLetter, MAX_PLAYERS, MAX_LEN, NB } from './rules.js';
 import { esc, pts, COLORS, STATUS, HINT, store, shuffle, creature, skull, stayAwake, spin, plural, flipTheme, themeLabel } from './common.js';
 import { sfx, unlock, setSound } from './sound.js';
 
@@ -40,7 +40,7 @@ const dur = () => (G.phase === 'check' ? G.len : G.secs * 1000);
 const last = () => G.n + 1 >= G.rounds;
 const editable = () => G.phase === 'lobby' || (G.phase === 'reveal' && !last());
 const acted = (p) => (G.phase === 'write' ? !!G.sheets[p.id]?.done : !!G.votes[p.id]?.ok);
-const filled = (p) => (G.sheets[p.id]?.a || []).filter((x) => x.w).length;
+const filled = (p) => (G.sheets[p.id]?.a || []).filter((x, i) => x.w || G.sheets[p.id].steal?.i === i).length;
 
 function onMsg(m) {
   if (!m || typeof m.id !== 'string' || m.id.length > 40) return;
@@ -69,7 +69,8 @@ function onMsg(m) {
   if (m.t === 'sheet' && G.phase === 'write' && m.n === G.n && Array.isArray(m.a)) {
     const old = G.sheets[m.id], rev = Number(m.rev) || 0;
     if (old && rev <= old.rev) return soon();
-    G.sheets[m.id] = { rev, done: !!m.done, a: Array.from({ length: NB }, (_, i) => ({ w: String(m.a[i]?.w || '').replace(/\s+/g, ' ').trim().slice(0, MAX_LEN), ms: Math.min(Math.max(Number(m.a[i]?.ms) || 0, 0), G.secs * 1000) })) };
+    const st = m.steal, steal = st && !p.stole && Number.isInteger(st.i) && st.i >= 0 && st.i < NB && st.to !== m.id && G.players[st.to] ? { i: st.i, to: st.to } : null;
+    G.sheets[m.id] = { rev, done: !!m.done, steal, a: Array.from({ length: NB }, (_, i) => ({ w: String(m.a[i]?.w || '').replace(/\s+/g, ' ').trim().slice(0, MAX_LEN), ms: Math.min(Math.max(Number(m.a[i]?.ms) || 0, 0), G.secs * 1000) })) };
     if (m.done && !old?.done) sfx.answer();
     if (!m.done) allIn = 0;
     draw(); soon();
@@ -91,7 +92,7 @@ function advance() {
   else if (G.phase === 'reveal') next();
   else if (G.phase === 'podium') { mix(); G.phase = 'lobby'; G.n = -1; commit(); }
 }
-const blank = () => ({ score: 0, gain: 0, good: 0, time: 0, dups: 0, noes: 0 });
+const blank = () => ({ score: 0, gain: 0, good: 0, time: 0, dups: 0, noes: 0, stole: false, loot: 0 });
 const seen = () => store.get('pb-seen', []);
 function mix() { G.next = pickThemes(THEMES, NB, [...seen(), ...G.next], shuffle); }
 function start() {
@@ -112,10 +113,14 @@ function begin(phase) { G.phase = phase; G.votes = {}; G.startedAt = Date.now();
 // Fin de l'écriture : verdicts automatiques (lettre, doublons), puis un vote par thème
 function correct() {
   G.grid = Object.fromEntries(list().map((p) => [p.id, Array.from({ length: NB }, (_, i) => ({ w: '', ms: 0, ...G.sheets[p.id]?.a[i], pts: 0 }))]));
+  // Un vol par partie : la case du voleur ne compte ni comme réponse ni comme doublon
+  const steals = Object.entries(G.sheets).filter(([id, s]) => s.steal && G.grid[id] && G.grid[s.steal.to]).map(([id, s]) => ({ id, ...s.steal }));
+  for (const s of steals) { G.grid[s.id][s.i].w = ''; G.players[s.id].stole = true; }
   for (let i = 0; i < NB; i++) {
     const v = verdicts(Object.fromEntries(Object.entries(G.grid).map(([id, a]) => [id, a[i].w])), G.letter, PEOPLE.has(G.themes[i]));
     for (const id in G.grid) G.grid[id][i].st = v[id];
   }
+  for (const s of steals) Object.assign(G.grid[s.id][s.i], { st: 'steal', to: s.to, w: 'Vole ' + G.players[s.to].name });
   hints(G.n);
   G.k = -1; nextTheme();
 }
@@ -126,7 +131,7 @@ async function hints(n) {
   try { const u = await unknown(words); if (G.n === n) { G.unk = u; G.known = words.filter((w) => !u.includes(w)); draw(); soon(); } } catch {}
 }
 function nextTheme() {
-  do G.k++; while (G.k < NB && Object.values(G.grid).every((a) => a[G.k].st === 'empty'));
+  do G.k++; while (G.k < NB && Object.values(G.grid).every((a) => ['empty', 'steal'].includes(a[G.k].st)));
   if (G.k >= NB) return reveal();
   // Rien à voter (que des doublons, des erreurs, ou joueur seul) : on passe vite
   G.len = Object.keys(G.grid).length > 1 && Object.values(G.grid).some((a) => a[G.k].st === 'ok') ? CHECK_MS : QUICK_MS;
@@ -142,12 +147,14 @@ function closeTheme() {
   nextTheme();
 }
 function reveal() {
+  for (const a of Object.values(G.grid)) for (const c of a) c.pts = score(c.st === 'ok', c.ms, G.secs * 1000);
+  for (let i = 0; i < NB; i++) settleSteals(Object.fromEntries(Object.entries(G.grid).map(([id, a]) => [id, a[i]])));
   for (const [id, a] of Object.entries(G.grid)) {
     const p = G.players[id]; if (!p) continue;
     p.gain = 0;
     for (const c of a) {
-      c.pts = score(c.st === 'ok', c.ms, G.secs * 1000); p.gain += c.pts;
-      if (c.st === 'ok') { p.good++; p.time += c.ms; } else if (c.st === 'dup') p.dups++; else if (c.st === 'no') p.noes++;
+      p.gain += c.pts; if (c.st === 'steal') p.loot += c.pts;
+      if (c.st === 'ok' || c.st === 'stolen') { p.good++; p.time += c.ms; } else if (c.st === 'dup') p.dups++; else if (c.st === 'no') p.noes++;
     }
     p.score += p.gain;
   }
@@ -186,16 +193,19 @@ function live(s) {
 
 function awards() {
   const by = (k) => list().sort((a, b) => b[k] - a[k])[0], out = [];
-  const fast = list().filter((p) => p.good >= 3).sort((a, b) => a.time / a.good - b.time / b.good)[0], good = by('good'), dup = by('dups'), no = by('noes');
+  const fast = list().filter((p) => p.good >= 3).sort((a, b) => a.time / a.good - b.time / b.good)[0], good = by('good'), dup = by('dups'), thief = by('loot'), no = by('noes');
   if (fast) out.push(['Plus rapide', fast.name, Math.round(fast.time / fast.good / 1000) + ' s en moyenne']);
   if (good?.good) out.push(['Le plus original', good.name, plural(good.good, 'réponse valide', 'réponses valides')]);
+  if (thief?.loot) out.push(['Pickpocket', thief.name, pts(thief.loot) + ' points volés']);
   if (dup?.dups) out.push(['Télépathe', dup.name, plural(dup.dups, 'doublon')]);
   if (no?.noes) out.push(['Le plus culotté', no.name, plural(no.noes, 'réponse refusée', 'réponses refusées')]);
   return out;
 }
-const cell = (c) => ({ w: c.w, st: c.st, pts: c.pts });
+const names = (ids) => ids.map((id) => G.players[id]?.name || '?').join(' et ');
+const thieves = (id) => names(Object.keys(G.grid).filter((x) => G.grid[x][G.k].st === 'steal' && G.grid[x][G.k].to === id));
+const cell = (c) => ({ w: c.w, st: c.st, pts: c.pts, by: c.by ? names(c.by) : '' });
 // Doublons côte à côte, puis les cases vides à la fin
-const rows = () => { const o = { ok: 0, dup: 1, letter: 2, empty: 3 }; return ranking(list()).filter((p) => G.grid[p.id]).map((p) => ({ p, c: G.grid[p.id][G.k] })).sort((a, b) => o[a.c.st] - o[b.c.st] || (a.c.st === 'dup' ? same(a.c.w).localeCompare(same(b.c.w)) : 0)); };
+const rows = () => { const o = { ok: 0, dup: 1, letter: 2, steal: 3, empty: 4 }; return ranking(list()).filter((p) => G.grid[p.id]).map((p) => ({ p, c: G.grid[p.id][G.k] })).sort((a, b) => o[a.c.st] - o[b.c.st] || (a.c.st === 'dup' ? same(a.c.w).localeCompare(same(b.c.w)) : 0)); };
 const soon = () => { clearTimeout(sendTimer); sendTimer = setTimeout(push, 80); };
 function push() {
   const c = chef(), timed = TIMED.includes(G.phase), show = G.phase === 'reveal';
@@ -203,11 +213,11 @@ function push() {
     mode: G.mode, phase: G.phase, n: G.n, k: G.k, rounds: G.rounds, secs: G.secs, paused: !!G.paused, chef: c ? c.id : null, len: dur(), wait: REVEAL_MS,
     next: editable() ? G.next : [], themes: G.n >= 0 ? G.themes : [], letter: G.n >= 0 && G.phase !== 'ready' ? G.letter : null,
     left: timed ? Math.max(0, dur() - (Date.now() - G.startedAt)) : show && !G.paused ? Math.max(0, G.nextAt - Date.now()) : 0,
-    rows: G.phase === 'check' ? rows().map(({ p, c: x }) => ({ id: p.id, w: x.w, st: x.st, u: x.st === 'ok' ? hint(x.w) : '', no: against(p.id), need: needed(others(p.id), sure(x.w)) })) : null,
+    rows: G.phase === 'check' ? rows().map(({ p, c: x }) => ({ id: p.id, w: x.w, st: x.st, by: thieves(p.id), u: x.st === 'ok' ? hint(x.w) : '', no: against(p.id), need: needed(others(p.id), sure(x.w)) })) : null,
     voters: alive().length,
     grid: show ? Object.fromEntries(Object.entries(G.grid).map(([id, a]) => [id, a.map(cell)])) : null,
     aw: G.phase === 'podium' ? awards() : [],
-    players: ranking(list()).map((p) => ({ id: p.id, name: p.name, seed: p.seed, color: p.color, score: p.score, gain: p.gain, rank: p.rank, done: timed && acted(p), r: show && !!G.ready[p.id], rev: (G.phase === 'write' ? G.sheets : G.votes)[p.id]?.rev || 0 })),
+    players: ranking(list()).map((p) => ({ id: p.id, name: p.name, seed: p.seed, color: p.color, score: p.score, gain: p.gain, rank: p.rank, stole: !!p.stole, done: timed && acted(p), r: show && !!G.ready[p.id], rev: (G.phase === 'write' ? G.sheets : G.votes)[p.id]?.rev || 0 })),
   };
   room.send('state', state);
   if (local) local.onState(state);
@@ -263,7 +273,7 @@ const views = {
   check() {
     const r = rows();
     return `<header><span class="cy">Vérification, thème ${G.k + 1} sur ${NB}</span>${round()}</header>${timer()}<h1 class="ckh"><b>${G.letter}</b><span>${esc(G.themes[G.k])}</span></h1>
-      <div class="ck ${r.length > 5 ? 'two' : ''} ${r.length > 10 ? 'many' : ''}">${r.map(({ p, c }) => { const no = against(p.id), out = c.st === 'ok' && refused(no, others(p.id), sure(c.w)); return `<div class="${c.st === 'ok' && !no ? 'h-' + hint(c.w) + ' ' : ''}s-${out ? 'no' : c.st}">${creature(p.seed, p.color)}<p><small>${esc(p.name)}</small><b>${esc(c.w) || '...'}</b></p><span>${c.st !== 'ok' ? STATUS[c.st] : out ? 'Refusée' : no ? `${no} refus sur ${needed(others(p.id), sure(c.w))}` : HINT[hint(c.w)]}</span></div>`; }).join('')}</div>
+      <div class="ck ${r.length > 5 ? 'two' : ''} ${r.length > 10 ? 'many' : ''}">${r.map(({ p, c }) => { const no = against(p.id), out = c.st === 'ok' && refused(no, others(p.id), sure(c.w)); return `<div class="${c.st === 'ok' && !no ? 'h-' + hint(c.w) + ' ' : ''}s-${out ? 'no' : c.st}">${creature(p.seed, p.color)}<p><small>${esc(p.name)}${thieves(p.id) ? `, <span class="by">visé par ${esc(thieves(p.id))}</span>` : ''}</small><b>${esc(c.w) || '...'}</b></p><span>${c.st !== 'ok' ? STATUS[c.st] : out ? 'Refusée' : no ? `${no} refus sur ${needed(others(p.id), sure(c.w))}` : HINT[hint(c.w)]}</span></div>`; }).join('')}</div>
       <p class="cen">${G.len === QUICK_MS ? 'Rien à voter ici' : `Pas valable ? Refusez-la. Il faut ${needRule(alive().length - 1)}. <span class="cy nw">${alive().filter(acted).length} sur ${alive().length} ont validé</span>`}</p>`;
   },
   reveal() {

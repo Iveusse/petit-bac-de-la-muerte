@@ -51,3 +51,15 @@ export function pickLetter(used, shuffle) {
 }
 // « 2 refus, 3 si le mot est reconnu »
 export const needRule = (others) => { const a = needed(others), b = needed(others, true); return `${a} refus${b > a ? `, ${b} si le mot est reconnu` : ''}`; };
+// Vols d'un thème. cells = { id: { st, pts, to? } } : le voleur prend les points de sa cible si le mot est valide.
+// Plusieurs voleurs sur le même mot se partagent les points. Voler un voleur, ou une réponse à 0, ne rapporte rien.
+export function settleSteals(cells) {
+  const by = {};
+  for (const [id, c] of Object.entries(cells)) if (c.st === 'steal') (by[c.to] = by[c.to] || []).push(id);
+  for (const [to, thieves] of Object.entries(by)) {
+    const t = cells[to], won = t?.st === 'ok';
+    for (const id of thieves) { cells[id].st = won ? 'steal' : 'miss'; cells[id].pts = won ? Math.floor(t.pts / thieves.length / 5) * 5 : 0; }
+    if (won) { t.st = 'stolen'; t.pts = 0; t.by = thieves; }
+  }
+  return cells;
+}

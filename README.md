@@ -17,6 +17,7 @@ Petit bac à plusieurs : une lettre, 5 thèmes, chacun écrit sur son téléphon
 - **Validité** : après la manche, on passe les thèmes un par un. Une réponse est refusée si plus de la moitié des autres joueurs sont contre. Le nombre de refus qu'il faut est affiché à l'écran (1 à deux joueurs, 2 à trois ou quatre, 3 à cinq ou six). Un mot reconnu demande un refus de plus à partir de quatre joueurs, sans dépasser l'unanimité.
 - **Avis du jeu** : « Mot reconnu » (bonne lettre, pas de doublon, trouvé sur Wikipédia ou le Wiktionnaire), « Mot inconnu » (trouvé nulle part) ou « À vous de juger » (thème trop libre, ou pas de réseau). Le jeu ne sait pas si le mot colle au thème : cet avis ne donne pas de points, il rend juste la réponse plus dure à refuser.
 
+- **Voler** : une fois par partie, au lieu de répondre à un thème, on choisit un joueur sans voir son mot. Si son mot est valide, on prend ses points et il a 0. Sinon le vol est perdu. Plusieurs voleurs sur le même mot se partagent les points, et on ne peut rien voler à un voleur.
 - **Rien à dire ?** On laisse vide. Un thème où personne n'a répondu est sauté à la vérification.
 
 ## Technique

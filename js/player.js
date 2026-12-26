@@ -6,7 +6,7 @@ import { goodLetter, needRule, MAX_LEN, NB } from './rules.js';
 import { esc, pts, STATUS, HINT, store, creature, stayAwake, spin, plural, flipTheme, themeLabel } from './common.js';
 
 let app, room, code, me, S = null, joined = false, last = 0, t0 = 0, key = '', engine = null, sound = true, nextAt = 0;
-let sheet = null, chk = null, picking = 0;
+let sheet = null, chk = null, picking = 0, aim = -1; // aim : thème pour lequel on choisit qui voler
 const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
 const $ = (s) => app.querySelector(s), $$ = (s) => app.querySelectorAll(s);
 
@@ -62,24 +62,25 @@ function onState(s) {
     // Page rechargée en pleine manche : on retrouve ce qui était écrit
     const old = store.get('pb-sheet', null);
     sheet = old && old.code === code && old.n === s.n && old.key === s.themes.join() + s.letter ? old
-      : { code, n: s.n, key: s.themes.join() + s.letter, rev: 0, done: false, dirty: false, a: Array.from({ length: NB }, () => ({ w: '', ms: 0 })) };
+      : { code, n: s.n, key: s.themes.join() + s.letter, rev: 0, done: false, dirty: false, steal: null, a: Array.from({ length: NB }, () => ({ w: '', ms: 0 })) };
   }
   if (fresh && s.phase === 'check') chk = { n: s.n, k: s.k, rev: 0, no: [], ok: false };
   if (s.phase === 'reveal') nextAt = Date.now() + s.left;
   if (s.phase === 'reveal' && fresh && my()?.gain) navigator.vibrate?.(80);
-  if (fresh) picking = 0;
+  if (fresh) { picking = 0; aim = -1; }
   draw();
 }
+const saySheet = () => say('sheet', { a: sheet.a, done: sheet.done, steal: sheet.steal, rev: sheet.rev });
 function sendSheet(force) {
   if (!sheet || (!sheet.dirty && !force)) return;
   sheet.dirty = false; sheet.rev++; store.set('pb-sheet', sheet);
-  say('sheet', { a: sheet.a, done: sheet.done, rev: sheet.rev });
+  saySheet();
 }
 function sendChk() { chk.rev++; say('chk', { k: chk.k, no: chk.no, ok: chk.ok, rev: chk.rev }); }
 // L'hôte renvoie le numéro du dernier envoi reçu : s'il manque quelque chose, on renvoie
 function resend() {
   const p = my(); if (!p) return;
-  if (S.phase === 'write' && sheet?.rev > p.rev) say('sheet', { a: sheet.a, done: sheet.done, rev: sheet.rev });
+  if (S.phase === 'write' && sheet?.rev > p.rev) saySheet();
   if (S.phase === 'check' && chk?.rev > p.rev) say('chk', { k: chk.k, no: chk.no, ok: chk.ok, rev: chk.rev });
 }
 
@@ -115,7 +116,7 @@ function draw(force) {
   const p = my(), ph = S?.phase;
   // On ne redessine que si l'écran change, pour ne jamais perdre un appui ni le clavier
   const k = JSON.stringify([ph, S?.n, !!p, S?.chef === me.id, sound,
-    ph === 'write' && sheet.done, ph === 'check' && [chk, S.rows.map((r) => [r.id, r.w, r.st]), S.len],
+    ph === 'write' && [sheet.done, sheet.steal, aim], ph === 'check' && [chk, S.rows.map((r) => [r.id, r.w, r.st]), S.len],
     ph === 'reveal' && [p?.r, S.paused, S.next], ph === 'lobby' && [S.next, S.rounds, S.secs, p?.color, S.players.map((x) => [x.id, x.name, x.seed, x.color])]]);
   if (!force && k === key) return; key = k;
   app.innerHTML = `<div class="ph ${ph || ''}">${!S || !p ? wait() : (S.mode === 'table' && table[ph] || views[ph])(p)}</div>`;
@@ -142,7 +143,13 @@ function bindSheet() {
   if (!f) return;
   const inputs = [...f.querySelectorAll('input')];
   const mark = (el, i) => { const w = el.value.trim(); el.classList.toggle('bad', w.length > 1 && !goodLetter(w, S.letter, PEOPLE.has(S.themes[i]))); };
-  inputs.forEach((el, i) => {
+  // Vol : choisir le thème, puis la cible. On peut annuler tant que la manche n'est pas finie.
+  const act = (sel, fn) => f.querySelectorAll(sel).forEach((b) => { b.onclick = () => { if (left() > 0) { fn(b); draw(); } }; });
+  act('[data-aim]', (b) => { aim = +b.dataset.aim; });
+  act('[data-victim]', (b) => { sheet.steal = { i: aim, to: b.dataset.victim }; aim = -1; sendSheet(true); });
+  act('[data-unaim]', () => { aim = -1; if (sheet.steal) { sheet.steal = null; sendSheet(true); } });
+  inputs.forEach((el, k) => {
+    const i = +el.dataset.w;
     el.value = sheet.a[i].w; mark(el, i);
     el.oninput = () => {
       if (left() <= 0) return;
@@ -151,7 +158,7 @@ function bindSheet() {
       sheet.a[i].w = el.value; mark(el, i);
     };
     el.onchange = () => sendSheet();
-    el.onkeydown = (e) => { if (e.key === 'Enter' && i < NB - 1) { e.preventDefault(); inputs[i + 1].focus(); } };
+    el.onkeydown = (e) => { if (e.key === 'Enter' && k < inputs.length - 1) { e.preventDefault(); inputs[k + 1].focus(); } };
   });
   f.onsubmit = (e) => { e.preventDefault(); if (left() <= 0) return; sheet.done = true; sendSheet(true); document.activeElement?.blur(); draw(); };
 }
@@ -169,19 +176,23 @@ const sets = () => `<div class="set">${boss() ? `<button data-ctl="rounds">${S.r
 const foot = (p) => `<div class="ft"><p class="nxl"><span data-next></span><span class="cy" data-rd></span></p><div class="nb"><i></i></div>
   <div class="set">${engine ? `<button data-ctl="pause">${S.paused ? 'Reprendre' : 'Pause'}</button>` : ''}<button class="go" data-rdy ${p.r ? 'disabled' : ''}>${p.r ? 'On attend les autres' : 'Je suis prêt'}</button></div></div>`;
 const mine = (p) => { const g = S.grid[me.id]; return `<div class="tres ${p.gain ? 'good' : 'bad'}"><h1>${p.gain >= 4000 ? 'Carnage !' : p.gain >= 2000 ? 'Bien joué !' : p.gain ? 'Mouais...' : 'La honte !'}</h1><span class="n">${p.gain ? '+' + pts(p.gain) : 0}</span></div>
-  ${g ? `<div class="my">${g.map((c, i) => `<div class="s-${c.st}"><p><small>${esc(S.themes[i])}</small><b>${esc(c.w) || '...'}</b></p><span>${c.pts ? '+' + pts(c.pts) : STATUS[c.st]}</span></div>`).join('')}</div>` : ''}`; };
+  ${g ? `<div class="my">${g.map((c, i) => `<div class="s-${c.st}"><p><small>${esc(S.themes[i])}</small><b>${esc(c.w) || '...'}</b></p><span>${c.pts ? '+' + pts(c.pts) : c.by ? 'Volé par ' + esc(c.by) : STATUS[c.st]}</span></div>`).join('')}</div>` : ''}`; };
 const place = (p) => { const above = S.players.filter((x) => x.score > p.score).pop(); return `<p class="pos cen">${above ? `${p.rank}e, à ${pts(above.score - p.score)} points derrière ${esc(above.name)}` : 'Tu es en tête'}</p>`; };
+const nameOf = (id) => S.players.find((x) => x.id === id)?.name || '?';
+const theft = (i) => (aim === i
+  ? `<div class="stl"><p>Tu voles le mot de qui ? S'il est valide, tu prends ses points et il a 0.</p><div class="who2">${S.players.filter((x) => x.id !== me.id).map((x) => `<button type="button" data-victim="${esc(x.id)}">${creature(x.seed, x.color)}<span>${esc(x.name)}</span></button>`).join('')}</div><button type="button" data-unaim>Annuler</button></div>`
+  : `<div class="stl on"><p>Tu voles le mot de <b>${esc(nameOf(sheet.steal.to))}</b></p><button type="button" data-unaim>Annuler</button></div>`);
 const views = {
   lobby: (p) => `<div class="mid"><div class="giant">${creature(p.seed, p.color)}</div><h1>${esc(p.name)}, t'es dedans !</h1><p>${boss() ? "Tu es le premier arrivé, c'est toi qui choisis les thèmes et qui lances." : 'Regarde la télé, ça va commencer.'}</p></div>${themes('Première manche')}${sets()}${lead('Lancer la partie')}`,
   ready: (p) => `${top(p)}<div class="mid"><p class="cy">Manche ${S.n + 1} sur ${S.rounds}</p><div class="let" data-spin>?</div><ul>${S.themes.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>`,
   write: (p) => sheet.done
-    ? `${top(p)}<div class="hd"><b class="let">${S.letter}</b>${clock()}</div><h1>C'est rendu !</h1><div class="my">${sheet.a.map((c, i) => `<div><p><small>${esc(S.themes[i])}</small><b>${esc(c.w.trim()) || '...'}</b></p></div>`).join('')}</div>${count()}<div class="sp"></div><button data-edit>Corriger mes réponses</button>`
-    : `<div class="hd"><b class="let">${S.letter}</b>${clock()}</div><form class="sh" autocomplete="off">${S.themes.map((t, i) => `<label for="w${i}">${esc(t)}${PEOPLE.has(t) ? ' <small>(prénom ou nom)</small>' : ''}</label><input id="w${i}" maxlength="${MAX_LEN}" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="sentences" enterkeyhint="${i < NB - 1 ? 'next' : 'done'}">`).join('')}<p class="hint">Pas d'idée ? Laisse vide, on zappe le thème.</p><button class="go">Terminé !</button></form>${count()}`,
+    ? `${top(p)}<div class="hd"><b class="let">${S.letter}</b>${clock()}</div><h1>C'est rendu !</h1><div class="my">${sheet.a.map((c, i) => `<div><p><small>${esc(S.themes[i])}</small><b>${sheet.steal?.i === i ? 'Vole ' + esc(nameOf(sheet.steal.to)) : esc(c.w.trim()) || '...'}</b></p></div>`).join('')}</div>${count()}<div class="sp"></div><button data-edit>Corriger mes réponses</button>`
+    : `<div class="hd"><b class="let">${S.letter}</b>${clock()}</div><form class="sh" autocomplete="off">${S.themes.map((t, i) => `<div class="lbl"><label for="w${i}">${esc(t)}${PEOPLE.has(t) ? ' <small>(prénom ou nom)</small>' : ''}</label>${!p.stole && !sheet.steal && aim < 0 && S.players.length > 1 ? `<button type="button" data-aim="${i}" aria-label="Voler le mot de quelqu'un pour ${esc(t)}">Voler</button>` : ''}</div>${aim === i || sheet.steal?.i === i ? theft(i) : `<input id="w${i}" data-w="${i}" maxlength="${MAX_LEN}" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="sentences" enterkeyhint="${i < NB - 1 ? 'next' : 'done'}">`}`).join('')}<p class="hint">Pas d'idée ? Laisse vide, on zappe le thème.${p.stole || sheet.steal || S.players.length < 2 ? '' : ' Ou vole un mot, une seule fois par partie.'}</p><button class="go">Terminé !</button></form>${count()}`,
   check: (p) => {
     const vote = S.rows.some((r) => r.st === 'ok' && r.id !== me.id);
     return `<div class="hd"><b class="let">${S.letter}</b>${clock()}</div><h1>${esc(S.themes[S.k])}</h1><p>${vote ? `Touche une réponse pour la refuser. Il faut ${needRule(S.voters - 1)}.` : 'Rien à voter pour toi ici.'}</p>
     <div class="my">${S.rows.map((r) => { const x = S.players.find((y) => y.id === r.id), own = r.id === me.id, no = chk.no.includes(r.id), can = r.st === 'ok' && !own;
-      return `<${can ? `button data-ref="${esc(r.id)}" aria-pressed="${no}"` : 'div'} class="s-${no ? 'no' : r.st}">${creature(x?.seed || 1, x?.color)}<p><small>${own ? 'Toi' : esc(x?.name || '?')}</small><b>${esc(r.w) || '...'}</b></p><span>${no ? 'Tu refuses' : r.st === 'ok' ? `<i data-no="${esc(r.id)}"></i>` : STATUS[r.st]}</span></${can ? 'button' : 'div'}>`; }).join('')}</div>
+      return `<${can ? `button data-ref="${esc(r.id)}" aria-pressed="${no}"` : 'div'} class="s-${no ? 'no' : r.st}">${creature(x?.seed || 1, x?.color)}<p><small>${own ? 'Toi' : esc(x?.name || '?')}${r.by ? `, <span class="by">visé par ${esc(r.by)}</span>` : ''}</small><b>${esc(r.w) || '...'}</b></p><span>${no ? 'Tu refuses' : r.st === 'ok' ? `<i data-no="${esc(r.id)}"></i>` : STATUS[r.st]}</span></${can ? 'button' : 'div'}>`; }).join('')}</div>
     <div class="sp"></div><div class="ft">${count()}<button class="${chk.ok ? '' : 'go'}" data-ok>${chk.ok ? 'Validé, on attend les autres' : chk.no.length ? 'Valider mes refus' : vote ? 'Tout est bon' : 'Suivant'}</button></div>`;
   },
   reveal: (p) => `${top(p)}${mine(p)}${place(p)}${boss() ? themes('Prochaine manche') : ''}<div class="sp"></div>${foot(p)}`,

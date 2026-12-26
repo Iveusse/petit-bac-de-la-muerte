@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { score, ranking, same, goodLetter, verdicts, refused, needed, needRule, pickThemes, pickLetter, ALPHABET } from '../js/rules.js';
+import { score, ranking, same, goodLetter, verdicts, settleSteals, refused, needed, needRule, pickThemes, pickLetter, ALPHABET } from '../js/rules.js';
 import { found } from '../js/lookup.js';
 import { THEMES, PEOPLE } from '../js/themes.js';
 import { shuffle } from '../js/common.js';
@@ -46,4 +46,12 @@ test('lettres sans redite', () => {
 test('indice Wikipédia', () => {
   const d = { query: { normalized: [{ from: 'chien', to: 'Chien' }], redirects: [{ from: 'Elephant', to: 'Éléphant' }], pages: [{ title: 'Chien' }, { title: 'Éléphant' }, { title: 'Zorglubix', missing: true }] } };
   assert.deepEqual(found(d, ['chien', 'Elephant', 'Zorglubix']), ['chien', 'Elephant']);
+});
+test('vols', () => {
+  const ok = (pts) => ({ st: 'ok', pts }), st = (to) => ({ st: 'steal', pts: 0, to }), run = (c) => Object.fromEntries(Object.entries(settleSteals(c)).map(([k, v]) => [k, [v.st, v.pts]]));
+  assert.deepEqual(run({ a: st('b'), b: ok(900) }), { a: ['steal', 900], b: ['stolen', 0] });
+  assert.deepEqual(run({ a: st('b'), b: { st: 'dup', pts: 0 } }), { a: ['miss', 0], b: ['dup', 0] });
+  assert.deepEqual(run({ a: st('c'), b: st('c'), c: ok(905) }), { a: ['steal', 450], b: ['steal', 450], c: ['stolen', 0] });
+  assert.deepEqual(run({ a: st('b'), b: st('a') }), { a: ['miss', 0], b: ['miss', 0] });
+  assert.deepEqual(run({ a: st('b'), b: st('c'), c: ok(800) }), { a: ['miss', 0], b: ['steal', 800], c: ['stolen', 0] });
 });
