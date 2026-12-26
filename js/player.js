@@ -12,7 +12,7 @@ const $ = (s) => app.querySelector(s), $$ = (s) => app.querySelectorAll(s);
 
 export function startPlayer(root, c) {
   app = root; code = c; document.body.className = 'phone';
-  // Même site que le quiz : on reprend le nom et la créature déjà choisis
+  // Même site que le quiz : on reprend le nom et la tête déjà choisis
   me = store.get('pb-me', null) || store.get('qm-me', null) || { id: uid(), name: '', seed: 1 + Math.floor(Math.random() * 1e6) };
   form();
 }
@@ -25,9 +25,9 @@ export function startTable(root, resume) {
 function form(before) {
   app.innerHTML = `<form class="ph join"><p class="cy">${code ? 'Partie ' + esc(code) : 'Nouvelle partie'}</p><h1>Ton nom de joueur</h1>
     <label for="nm">Prénom ou surnom, 12 lettres maxi</label><input id="nm" maxlength="12" autocomplete="off" required value="${esc(me.name)}">
-    <div class="pick"><span id="cr"></span><button type="button" id="re">Changer de créature</button></div>
+    <div class="pick"><span id="cr"></span><button type="button" id="re">Changer de tête</button></div>
     <div class="sp"></div><button class="go">Je suis prêt</button></form>`;
-  const paint = () => { $('#cr').innerHTML = creature(me.seed, '#ffd23f'); };
+  const paint = () => { $('#cr').innerHTML = creature(me.seed, '#ffffff'); };
   paint();
   $('#re').onclick = () => { me.seed = 1 + Math.floor(Math.random() * 1e6); paint(); };
   $('form').onsubmit = (e) => {
@@ -175,7 +175,7 @@ const views = {
   ready: (p) => `${top(p)}<div class="mid"><p class="cy">Manche ${S.n + 1} sur ${S.rounds}</p><div class="let" data-spin>?</div><ul>${S.themes.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>`,
   write: (p) => sheet.done
     ? `${top(p)}<div class="hd"><b class="let">${S.letter}</b>${clock()}</div><h1>C'est rendu !</h1><div class="my">${sheet.a.map((c, i) => `<div><p><small>${esc(S.themes[i])}</small><b>${esc(c.w.trim()) || '...'}</b></p></div>`).join('')}</div>${count()}<div class="sp"></div><button data-edit>Corriger mes réponses</button>`
-    : `<div class="hd"><b class="let">${S.letter}</b>${clock()}</div><form class="sh" autocomplete="off">${S.themes.map((t, i) => `<label for="w${i}">${esc(t)}${PEOPLE.has(t) ? ' <small>(prénom ou nom)</small>' : ''}</label><input id="w${i}" maxlength="${MAX_LEN}" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="sentences" enterkeyhint="${i < NB - 1 ? 'next' : 'done'}">`).join('')}<button class="go">Terminé !</button></form>${count()}`,
+    : `<div class="hd"><b class="let">${S.letter}</b>${clock()}</div><form class="sh" autocomplete="off">${S.themes.map((t, i) => `<label for="w${i}">${esc(t)}${PEOPLE.has(t) ? ' <small>(prénom ou nom)</small>' : ''}</label><input id="w${i}" maxlength="${MAX_LEN}" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="sentences" enterkeyhint="${i < NB - 1 ? 'next' : 'done'}">`).join('')}<p class="hint">Pas d'idée ? Laisse vide, on zappe le thème.</p><button class="go">Terminé !</button></form>${count()}`,
   check: (p) => {
     const vote = S.rows.some((r) => r.st === 'ok' && r.id !== me.id);
     return `<div class="hd"><b class="let">${S.letter}</b>${clock()}</div><h1>${esc(S.themes[S.k])}</h1><p>${vote ? 'Touche une réponse pour la refuser.' : 'Rien à voter pour toi ici.'}</p>

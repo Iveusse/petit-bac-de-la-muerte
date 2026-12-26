@@ -10,11 +10,13 @@ Petit bac à plusieurs : une lettre, 5 thèmes, chacun écrit sur son téléphon
 ## Règles
 
 - 5 thèmes sont tirés au sort à chaque manche. Avant la manche, on peut en changer : au hasard sur la télé, ou au choix dans la liste sur le téléphone du premier arrivé.
-- La lettre tombe au dernier moment, sans redite dans la partie. K, Q, U, W, X, Y et Z sont exclues.
+- La lettre tombe au dernier moment, sans redite dans la partie. Les 26 lettres peuvent sortir.
 - Une réponse valide vaut 500 points, plus jusqu'à 500 selon la rapidité. L'heure retenue est celle de la dernière modification du mot.
 - **Doublon** : si deux joueurs ont la même réponse, elle vaut 0 pour tous. Accents, majuscules, articles et pluriels ne comptent pas.
 - **Mauvaise lettre** : 0, vérifié automatiquement. L'article peut être ignoré (Le Havre va pour L ou H), et pour une personne on accepte le prénom ou le nom.
 - **Validité** : après la manche, on passe les thèmes un par un. Une réponse est refusée si plus de la moitié des autres joueurs sont contre. « Introuvable ? » signale un mot absent de Wikipédia et du Wiktionnaire : c'est un indice, pas un refus.
+
+- **Rien à dire ?** On laisse vide. Un thème où personne n'a répondu est sauté à la vérification.
 
 ## Technique
 
@@ -23,4 +25,4 @@ Petit bac à plusieurs : une lettre, 5 thèmes, chacun écrit sur son téléphon
 - Les réponses à vérifier sont envoyées à Wikipédia et au Wiktionnaire, sans nom de joueur (`js/lookup.js`).
 - Thèmes dans `js/themes.js`, une ligne chacun. Points, lettres et doublons dans `js/rules.js`.
 - `npm test` vérifie les règles.
-- `vendor/` : @supabase/realtime-js (MIT), qrcode-generator (MIT), police Jersey 20 (OFL).
+- `vendor/` : @supabase/realtime-js (MIT), qrcode-generator (MIT), polices Atkinson Hyperlegible et Ribeye (OFL).

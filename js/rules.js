@@ -1,7 +1,6 @@
 // Règles pures, testées dans tests/rules.test.mjs
 export const MAX_PLAYERS = 16, NB = 5, MAX_LEN = 40;
-// Sans K, Q, U, W, X, Y et Z : trop peu de mots pour jouer
-export const ALPHABET = [...'ABCDEFGHIJLMNOPRSTV'];
+export const ALPHABET = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
 
 // Réponse valide : 500 points, plus jusqu'à 500 selon la rapidité
 export function score(ok, ms, durationMs) {
