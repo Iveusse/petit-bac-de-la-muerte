@@ -1,1 +1,26 @@
-# petit-bac-de-la-muerte
+# Petit bac de la muerte
+
+Petit bac à plusieurs : une lettre, 5 thèmes, chacun écrit sur son téléphone. Même principe que [Quiz de la muerte](https://github.com/Iveusse/quiz-de-la-muerte).
+
+**Jouer** : https://iveusse.github.io/petit-bac-de-la-muerte/
+
+- **Avec une télé** : ouvre la page sur l'écran relié à la télé, les joueurs scannent le QR code (16 maximum).
+- **Sans télé** : un joueur lance la partie, partage le QR code ou le lien, et joue aussi. Son téléphone fait tourner la partie, il doit garder le jeu ouvert.
+
+## Règles
+
+- 5 thèmes sont tirés au sort à chaque manche. Avant la manche, on peut en changer : au hasard sur la télé, ou au choix dans la liste sur le téléphone du premier arrivé.
+- La lettre tombe au dernier moment, sans redite dans la partie. K, Q, U, W, X, Y et Z sont exclues.
+- Une réponse valide vaut 500 points, plus jusqu'à 500 selon la rapidité. L'heure retenue est celle de la dernière modification du mot.
+- **Doublon** : si deux joueurs ont la même réponse, elle vaut 0 pour tous. Accents, majuscules, articles et pluriels ne comptent pas.
+- **Mauvaise lettre** : 0, vérifié automatiquement. L'article peut être ignoré (Le Havre va pour L ou H), et pour une personne on accepte le prénom ou le nom.
+- **Validité** : après la manche, on passe les thèmes un par un. Une réponse est refusée si plus de la moitié des autres joueurs sont contre. « Introuvable ? » signale un mot absent de Wikipédia et du Wiktionnaire : c'est un indice, pas un refus.
+
+## Technique
+
+- Site statique sans étape de build. L'écran de la télé (ou le téléphone de celui qui lance) tient la partie, sauvegardée dans son navigateur.
+- Les échanges passent par Supabase Realtime (messages éphémères, aucune table), réglé dans `js/config.js`.
+- Les réponses à vérifier sont envoyées à Wikipédia et au Wiktionnaire, sans nom de joueur (`js/lookup.js`).
+- Thèmes dans `js/themes.js`, une ligne chacun. Points, lettres et doublons dans `js/rules.js`.
+- `npm test` vérifie les règles.
+- `vendor/` : @supabase/realtime-js (MIT), qrcode-generator (MIT), police Jersey 20 (OFL).

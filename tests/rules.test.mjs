@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { score, ranking, same, goodLetter, verdicts, refused, pickThemes, pickLetter, ALPHABET } from '../js/rules.js';
+import { found } from '../js/lookup.js';
+import { THEMES, PEOPLE } from '../js/themes.js';
+import { shuffle } from '../js/common.js';
+
+test('points', () => {
+  assert.equal(score(true, 0, 60000), 1000);
+  assert.equal(score(true, 30000, 60000), 750);
+  assert.equal(score(true, 99999, 60000), 500);
+  assert.equal(score(false, 0, 60000), 0);
+});
+test('ex aequo', () => assert.deepEqual(ranking([{ score: 5, joined: 1 }, { score: 9, joined: 2 }, { score: 5, joined: 3 }]).map((p) => p.rank), [1, 2, 2]));
+test('même réponse', () => {
+  for (const [a, b] of [['Éléphant', 'elephant'], ['Le Havre', 'havre'], ['Chiens', 'un chien'], ['Porte-clés', 'porte clé'], ['L’avion', "l'avion"], ['Œuf', 'oeufs']]) assert.equal(same(a), same(b), a);
+  assert.notEqual(same('Martine'), same('Marine')); assert.notEqual(same('Bus'), same('Bu'));
+});
+test('première lettre', () => {
+  assert.ok(goodLetter('Éléphant', 'E')); assert.ok(goodLetter('Le Havre', 'H')); assert.ok(goodLetter('Le Havre', 'L')); assert.ok(goodLetter("L'Oréal", 'O'));
+  assert.ok(!goodLetter('Chien', 'B')); assert.ok(!goodLetter('B', 'B')); assert.ok(!goodLetter('  ', 'B')); assert.ok(!goodLetter('Bla', 'L'));
+  assert.ok(!goodLetter('Victor Hugo', 'H')); assert.ok(goodLetter('Victor Hugo', 'H', true));
+});
+test('verdicts : un doublon invalide tout le monde', () => {
+  assert.deepEqual(verdicts({ a: 'Baleine', b: 'la baleine', c: 'Bison', d: 'Chat', e: '' }, 'B'), { a: 'dup', b: 'dup', c: 'ok', d: 'letter', e: 'empty' });
+  assert.deepEqual(verdicts({ a: 'Chat', b: 'Chat' }, 'B'), { a: 'letter', b: 'letter' });
+});
+test('refus à la majorité des autres', () => {
+  assert.ok(refused(1, 1)); assert.ok(!refused(1, 2)); assert.ok(refused(2, 2)); assert.ok(refused(2, 3)); assert.ok(!refused(2, 4)); assert.ok(!refused(0, 0));
+});
+test('thèmes', () => {
+  assert.equal(new Set(THEMES).size, THEMES.length); assert.ok(THEMES.every((t) => t.length <= 30));
+  for (const p of PEOPLE) assert.ok(THEMES.includes(p), p);
+  let seen = [];
+  for (let i = 0; i < 15; i++) { const l = pickThemes(THEMES, 5, seen, shuffle); assert.equal(new Set(l).size, 5); assert.ok(l.every((t) => !seen.includes(t))); seen = seen.concat(l); }
+  assert.equal(pickThemes(THEMES, 5, THEMES, shuffle).length, 5);
+});
+test('lettres sans redite', () => {
+  const used = []; for (let i = 0; i < ALPHABET.length; i++) used.push(pickLetter(used, shuffle));
+  assert.equal(new Set(used).size, ALPHABET.length); assert.ok(ALPHABET.includes(pickLetter(used, shuffle)));
+});
+test('indice Wikipédia', () => {
+  const d = { query: { normalized: [{ from: 'chien', to: 'Chien' }], redirects: [{ from: 'Elephant', to: 'Éléphant' }], pages: [{ title: 'Chien' }, { title: 'Éléphant' }, { title: 'Zorglubix', missing: true }] } };
+  assert.deepEqual(found(d, ['chien', 'Elephant', 'Zorglubix']), ['chien', 'Elephant']);
+});

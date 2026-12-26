@@ -1,0 +1,50 @@
+// Règles pures, testées dans tests/rules.test.mjs
+export const MAX_PLAYERS = 16, NB = 5, MAX_LEN = 40;
+// Sans K, Q, U, W, X, Y et Z : trop peu de mots pour jouer
+export const ALPHABET = [...'ABCDEFGHIJLMNOPRSTV'];
+
+// Réponse valide : 500 points, plus jusqu'à 500 selon la rapidité
+export function score(ok, ms, durationMs) {
+  if (!ok) return 0;
+  const t = Math.min(Math.max(ms, 0), durationMs);
+  return 500 + Math.round((500 * (1 - t / durationMs)) / 5) * 5;
+}
+export function ranking(players) {
+  const l = players.slice().sort((a, b) => b.score - a.score || a.joined - b.joined);
+  let rank = 0;
+  return l.map((p, i) => { if (!i || p.score !== l[i - 1].score) rank = i + 1; return { ...p, rank }; });
+}
+const plain = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/œ/g, 'oe').replace(/æ/g, 'ae').replace(/[’`´]/g, "'").trim();
+const bare = (s) => plain(s).replace(/^(le |la |les |un |une |des |du |de la |de l'|l'|d')(?=\S)/, '');
+// Deux réponses sont les mêmes sans tenir compte des accents, majuscules, articles, tirets et pluriels
+export function same(s) {
+  const k = bare(s).replace(/[^a-z0-9]/g, '');
+  return k.length > 3 ? k.replace(/[sx]$/, '') : k;
+}
+// Première lettre, avec ou sans l'article. Pour une personne, celle du prénom ou du nom.
+export function goodLetter(word, letter, person = false) {
+  const l = letter.toLowerCase(), first = (s) => s.replace(/^[^a-z0-9]+/, '')[0];
+  if (same(word).length < 2) return false;
+  return first(plain(word)) === l || first(bare(word)) === l || (person && plain(word).split(/[^a-z0-9]+/).some((w) => w[0] === l));
+}
+// Verdict automatique d'un thème. words = { idJoueur: réponse } -> { idJoueur: 'ok' | 'dup' | 'letter' | 'empty' }
+export function verdicts(words, letter, person) {
+  const out = {}, n = {};
+  for (const [id, w] of Object.entries(words)) {
+    out[id] = !String(w || '').trim() ? 'empty' : goodLetter(w, letter, person) ? 'ok' : 'letter';
+    if (out[id] === 'ok') n[same(w)] = (n[same(w)] || 0) + 1;
+  }
+  for (const [id, w] of Object.entries(words)) if (out[id] === 'ok' && n[same(w)] > 1) out[id] = 'dup';
+  return out;
+}
+// Refusée si plus de la moitié des autres joueurs sont contre. L'auteur ne compte pas.
+export const refused = (against, others) => others > 0 && against > others / 2;
+
+export function pickThemes(all, count, avoid, shuffle) {
+  const old = new Set(avoid), l = shuffle(all);
+  return [...l.filter((t) => !old.has(t)), ...l.filter((t) => old.has(t)).sort((a, b) => avoid.lastIndexOf(a) - avoid.lastIndexOf(b))].slice(0, count);
+}
+export function pickLetter(used, shuffle) {
+  const free = ALPHABET.filter((l) => !used.includes(l));
+  return shuffle(free.length ? free : ALPHABET)[0];
+}
